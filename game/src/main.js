@@ -1,134 +1,126 @@
-// Boot and the one loop: input is read every frame, the world advances in fixed 1/60 s steps
-// (several in a slow frame, none in a fast one), and the renderer paints what is there. The game
-// moves between four screens: title, play, paused and game over.
-//
-// ?seed=N fixes the falling pattern. ?shot=start|play|end (with &seed=N) stages that scene
-// instead of running the loop, paints it twice and sets window.__shotReady for a screenshot.
-import { BEST_KEY, LIVES, STEP } from './config.js';
-import { createRandom } from './random.js';
-import { createWorld, EVENT_HIT, EVENT_OVER } from './world.js';
-import { ACTION_CONFIRM, ACTION_PAUSE, createInput } from './input.js';
-import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
-import { stageShot } from './shots.js';
-
-/** The longest frame the loop catches up on; a longer stall (a hidden tab) is dropped, not replayed. */
-const MAX_FRAME = 0.25;
-
-const params = new URLSearchParams(window.location.search);
-const shot = params.get('shot');
-const seedParam = Number.parseInt(params.get('seed') ?? '', 10);
-const seed = Number.isInteger(seedParam) ? seedParam : Math.floor(Math.random() * 4294967296);
-
-const canvas = document.getElementById('game');
-const status = document.getElementById('status');
-const world = createWorld(createRandom(seed));
-const renderer = createRenderer(canvas);
-
-function readBest() {
-  try {
-    return Number.parseInt(window.localStorage.getItem(BEST_KEY) ?? '0', 10) || 0;
-  } catch {
-    return 0;
+// Boot the offline rink and advance a fixed-step match with timed score reveals.
+import { dt, T, calls } from './config.js'
+import { rng } from './rng.js'
+import { launch, step, path, moving, speed, friction } from './physics.js'
+import { match, player, violation, score, hang } from './rules.js'
+import { choose } from './ai.js'
+import { bind, gauge } from './input.js'
+import { pan } from './camera.js'
+import { sheet, streak, clear, c } from './renderer.js'
+import { hud } from './scoreboard.js'
+import { init, sound, clack } from './audio.js'
+import { stage } from './shots.js'
+const query = new URLSearchParams(location.search),
+  scene = query.get('shot')
+const random = rng(Number(query.get('seed') ?? Date.now()))
+const g = { ...match(random), cam: 848, time: 0 }
+function turn() {
+  g.phase = player(g) ? 'think' : 'aim'
+  g.timer = 1.3
+  g.x = T
+  g.y = 0
+  g.mouse = false
+}
+function start() {
+  if (g.phase === 'end')
+    Object.assign(g, match(random), { measure: null, lastMeasure: null })
+  clear()
+  turn()
+}
+function deliver(p) {
+  g.before = g.stones.map((s) => ({ ...s }))
+  g.live = launch(p)
+  g.stones.push(g.live)
+  g.shot = p
+  g.preview = path(p)
+  g.phase = 'run'
+}
+function stop() {
+  g.sweeping = false
+  sound(0, false)
+  const foul = violation(g.before, g.stones, g.shot.team, g.count)
+  if (foul) g.stones = g.before
+  g.count++
+  g.phase = 'rest'
+  g.timer = 1.65
+  g.notice = foul
+    ? 'FGZ   •   GUARD RESTORED'
+    : g.stones.includes(g.live)
+      ? 'STONE AT REST'
+      : 'OUT OF PLAY'
+  if (g.count === 8) {
+    g.result = score(g.stones)
+    g.measure = g.result.measure
+    g.notice = g.result.points
+      ? (g.result.team ? 'YELLOW' : 'RED') + ' SCORES ' + g.result.points
+      : 'BLANK END'
+    if (g.measure) {
+      g.timer = 3
+      g.lastMeasure = g.measure.gap
+        ? (g.result.team ? 'YEL' : 'RED') + ' BY ' + g.measure.gap + ' CM'
+        : 'TIED'
+    }
   }
 }
-
-function saveBest(value) {
-  try {
-    window.localStorage.setItem(BEST_KEY, String(value));
-  } catch {
-    // Storage can be off (private windows): the best score then lasts this visit only.
+function tick() {
+  g.time += dt
+  g.timer -= dt
+  pan(g, dt)
+  if (g.phase === 'weight') g.power = Math.min(6, g.power + dt * 1.75)
+  if (g.phase === 'think' && g.timer <= 0) {
+    const p = choose(g)
+    p.call = calls[Math.round(gauge(p.depth))]
+    deliver(p)
+  } else if (g.phase === 'run') {
+    const s = g.live,
+      v = speed(s)
+    const short = s.x + (v * v) / (2 * friction(v * 0.58)) < g.shot.x - 5
+    g.sweeping = !!(
+      g.stones.includes(s) &&
+      v &&
+      s.energy > 0.01 &&
+      (s.team ? short && !s.hit : g.space || g.mouse)
+    )
+    if (g.sweeping) streak(s, g.time)
+    sound(g.stones.includes(s) ? v : 0, g.sweeping)
+    step(g.stones, dt, g.sweeping ? s : null, clack)
+    if (!moving(g.stones)) stop()
+  } else if (g.phase === 'rest' && g.timer <= 0) {
+    if (g.count < 8) turn()
+    else {
+      hang(g, g.result)
+      g.timer = 1.6
+    }
+  } else if (g.phase === 'break' && g.timer <= 0) {
+    g.end++
+    g.count = 0
+    g.stones = []
+    g.measure = null
+    clear()
+    turn()
   }
 }
-
-function runShot(name) {
-  const scene = stageShot(name, world);
-  let painted = 0;
-  function paint() {
-    renderer.draw(world.state, scene.screen, scene.best);
-    painted += 1;
-    if (painted < 2) requestAnimationFrame(paint);
-    else window.__shotReady = true;
-  }
-  requestAnimationFrame(paint);
+function draw() {
+  sheet(g)
+  hud(g)
 }
-
-function runGame() {
-  const input = createInput(canvas);
-  let screen = SCREEN_TITLE;
-  let best = readBest();
-  let accumulator = 0;
-  let last = performance.now();
-
-  // Screen readers (and anyone watching the page's text) hear the screen changes and each hit.
-  function announce(message) {
-    status.textContent = message;
+let last = performance.now(),
+  acc = 0
+function frame(now) {
+  acc += Math.min(0.1, (now - last) / 1000)
+  last = now
+  while (acc >= dt) {
+    tick()
+    acc -= dt
   }
-
-  function startGame() {
-    world.reset();
-    accumulator = 0;
-    screen = SCREEN_PLAY;
-    announce(`Playing. ${LIVES} lives.`);
-  }
-
-  function endGame() {
-    screen = SCREEN_OVER;
-    if (world.state.score > best) {
-      best = world.state.score;
-      saveBest(best);
-    }
-    announce(`Game over. Score ${world.state.score}. Best ${best}.`);
-  }
-
-  function handleActions() {
-    const actions = input.takeActions();
-    if (actions & ACTION_CONFIRM && (screen === SCREEN_TITLE || screen === SCREEN_OVER)) startGame();
-    else if (actions & ACTION_PAUSE && screen === SCREEN_PLAY) {
-      screen = SCREEN_PAUSED;
-      announce('Paused.');
-    } else if (actions & (ACTION_PAUSE | ACTION_CONFIRM) && screen === SCREEN_PAUSED) {
-      screen = SCREEN_PLAY;
-      announce('Playing.');
-    }
-  }
-
-  function step() {
-    if (screen === SCREEN_TITLE) {
-      world.step(STEP, 0, true);
-      return;
-    }
-    const events = world.step(STEP, input.direction(), false);
-    if (events & EVENT_OVER) endGame();
-    else if (events & EVENT_HIT) announce(world.state.lives === 1 ? 'Hit. 1 life left.' : `Hit. ${world.state.lives} lives left.`);
-  }
-
-  function frame(now) {
-    requestAnimationFrame(frame);
-    accumulator += Math.min((now - last) / 1000, MAX_FRAME);
-    last = now;
-    handleActions();
-    if (screen === SCREEN_TITLE || screen === SCREEN_PLAY) {
-      while (accumulator >= STEP && (screen === SCREEN_TITLE || screen === SCREEN_PLAY)) {
-        step();
-        accumulator -= STEP;
-      }
-    } else {
-      accumulator = 0;
-    }
-    renderer.draw(world.state, screen, best);
-  }
-
-  // Leaving the tab pauses a running game rather than letting blocks fall unseen.
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden && screen === SCREEN_PLAY) {
-      screen = SCREEN_PAUSED;
-      announce('Paused.');
-    }
-  });
-
-  announce('Block Dodger. Press Space or click to start.');
-  requestAnimationFrame(frame);
+  draw()
+  requestAnimationFrame(frame)
 }
-
-if (shot) runShot(shot);
-else runGame();
+if (['start', 'play', 'end', 'takeout'].includes(scene)) {
+  stage(g, scene)
+  draw()
+} else {
+  bind(c.canvas, g, start, deliver, init)
+  draw()
+  requestAnimationFrame(frame)
+}
