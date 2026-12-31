@@ -16,7 +16,6 @@ function board(g) {
     for (let i = 1; i <= 16; i++) {
       const x = 379 + i * 24
       box(x - 11, y - 15, 22, 30, '#ffffff10', 2)
-      circle(x, y - 8, 2, gold)
       const end = g.history.findIndex(
         (h) => h.points && h.team === j && h.total === i,
       )
@@ -24,7 +23,7 @@ function board(g) {
         box(x - 11, y - 14, 22, 30, cream, 2)
         label(end + 1, x, y + 3, 21, navy)
         circle(x, y - 10, 2, '#8d7654')
-      }
+      } else circle(x, y - 8, 2, '#f2bf6855')
     }
     const x = j ? 969 : 16,
       ink = j ? navy : 'white'
@@ -170,12 +169,15 @@ export function hud(g) {
         ? 'YELLOW   •   AIMING'
         : g.notice
   if (g.phase === 'run') msg = g.shot.call + '   ·   ' + turn
-  box(386, 607, 508, 54, navy, 27)
-  label(msg, 640 - (g.sweeping ? 107 : 0), 635, 21, cream)
-  if (g.sweeping) {
-    label('·', 665, 635, 21, cream)
-    label('WEIGHT', 712, 635, 15, gold)
-    box(756, 630, 115, 9, '#4c6271', 5)
-    box(756, 630, 115 * g.live.energy, 9, gold, 5)
+  const showBar = g.sweeping || g.impact
+  const extra = g.impact ? 32 : 0
+  box(386 - extra, 607, 508 + 2 * extra, 54, navy, 27)
+  label(msg, 640 - (showBar ? 107 : 0), 635, 21, cream)
+  if (showBar) {
+    const fill = g.impact ? gauge(g.shot.depth) / (calls.length - 1) : g.live.energy
+    label('·', 665 + extra, 635, 21, cream)
+    label('WEIGHT', 712 + extra, 635, 15, gold)
+    box(756 + extra, 630, 115, 9, '#4c6271', 5)
+    box(756 + extra, 630, 115 * fill, 9, gold, 5)
   }
 }

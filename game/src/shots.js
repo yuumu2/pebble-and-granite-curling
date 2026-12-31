@@ -22,12 +22,13 @@ function settle(g, layout) {
     g.stones.push(replay(p, 720, sweepAt))
   }
 }
-function replay(p, ticks, start, paint = true) {
+function replay(p, ticks, start, paint = true, ribbon) {
   const live = launch(p),
     a = [live]
   for (let i = 0; i < ticks && a.length; i++) {
     step(a, dt, i >= start ? live : null)
     if (!live.vx && !live.vy) break
+    if (ribbon && i >= start) ribbon.push([live.x, live.y])
     if (paint && i >= start) streak(live, i * dt)
   }
   return live
@@ -39,7 +40,7 @@ function takeout(g) {
   g.count = 3
   g.phase = 'run'
   settle(g, [
-    [0, T - 75, 0],
+    [0, T - 53, -53],
     [1, T - 96, -125],
   ])
   g.shot = {
@@ -47,15 +48,16 @@ function takeout(g) {
     team: 1,
     depth: 3000,
     turn: -1,
-    angle: 0.023,
+    angle: -0.01515,
     call: 'CONTROL',
   }
   g.live = launch(g.shot)
   g.stones.push(g.live)
   g.preview = []
-  g.impact = [g.stones[0], g.live]
-  // Freeze 24 ticks after contact, with both stones still moving.
-  for (let i = 0; i < 264; i++) {
+  g.impact = g.stones[0]
+  g.cam = 1240
+  g.zoom = 1.48
+  for (let i = 0; i < 303; i++) {
     const sweep = i >= 125 && !g.live.hit
     step(g.stones, dt, sweep ? g.live : null)
     if (sweep) streak(g.live, i * dt)
@@ -67,6 +69,8 @@ export function stage(g, name) {
   hang(g, { team: 0, points: 2 })
   hang(g, { team: 1, points: 2 })
   if (name === 'play') {
+    g.cam = 1000
+    g.zoom = 1.2
     g.end = 3
     g.count = 5
     g.phase = 'run'
@@ -86,7 +90,8 @@ export function stage(g, name) {
       call: 'TOP 4',
     }
     g.preview = path(g.shot)
-    g.live = replay(g.shot, 337, 130)
+    g.ribbon = []
+    g.live = replay(g.shot, 337, 130, true, g.ribbon)
     g.stones.push(g.live)
     g.sweeping = true
   } else {
@@ -94,17 +99,16 @@ export function stage(g, name) {
     g.end = 4
     g.count = 8
     settle(g, [
-      [0, T - 24, 10, 190],
-      [1, T + 28, 13],
-      [0, T - 153, -89],
+      [0, T - 19, -25, 190],
+      [1, T + 84, 63],
+      [0, T + 39, -17],
       [1, T + 97, -58, 205],
-      [0, T + 130, 103],
+      [0, T - 80, 60],
       [1, T - 178, 68, 155],
     ])
     const result = score(g.stones)
     g.measure = result.measure
     g.lastMeasure = 'RED BY ' + g.measure.gap + ' CM'
-    // The gallery preserves the close-up measurement separately from its scripted board.
-    hang(g, { team: 0, points: 3 })
+    hang(g, result)
   }
 }
