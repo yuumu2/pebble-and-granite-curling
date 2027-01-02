@@ -1,5 +1,5 @@
 // Paint the textured sheet, rotating granite, running paths and persistent sweep marks.
-import { T, H, B, R, W, mid, rings, teams, ice, granite } from './config.js'
+import { T, H, B, R, W, mid, rings, ice, granite } from './config.js'
 import { rng } from './rng.js'
 import { path, launch } from './physics.js'
 import { aim } from './ai.js'
@@ -109,6 +109,7 @@ function surface(k) {
   for (const y of [-26, 26]) box(-12, y - 16, 18, 32, '#293947', 5, k)
 }
 surface(base)
+const handleColors = ['#ff2446', '#ffce17']
 export function stone(s, scale = 1) {
   c.save()
   c.translate(s.x, s.y)
@@ -116,27 +117,27 @@ export function stone(s, scale = 1) {
   c.shadowColor = '#10273999'
   c.shadowBlur = 7
   c.shadowOffsetY = 5
-  circle(0, 0, R, '#151e28')
+  circle(0, 0, R, '#080f19')
   c.shadowColor = 'transparent'
   const grad = c.createLinearGradient(-10, -20, 10, 20)
-  ;['#fff', '#afb9bf', granite, '#161c24', '#76828d'].forEach((v, i) =>
+  ;['#fff', '#dae7ed', '#738492', '#414f59', '#c4d0d8'].forEach((v, i) =>
     grad.addColorStop(i / 4, v),
   )
-  circle(0, -1, 19, grad)
-  circle(0, -1, 15, granite)
+  circle(0, 0, 18, grad)
+  circle(0, 0, 15.5, granite)
   c.rotate(s.rot || 0)
-  circle(0, -1, 12, teams[s.team])
-  circle(0, -1, 9, s.team ? '#cf8400' : '#9f122b')
-  box(-15, -4, 30, 10, '#1a141785', 5)
-  box(-15, -6, 30, 10, teams[s.team], 5)
-  box(-12, -5, 24, 3, s.team ? '#fff192' : '#ff8490', 2)
+  circle(0, -1, 13, handleColors[s.team])
+  circle(0, -1, 9, s.team ? '#bf7800' : '#a1102d')
+  box(-15, -4, 30, 12, '#150d17aa', 6)
+  box(-15, -7, 30, 12, handleColors[s.team], 6)
+  box(-12, -6, 24, 3, s.team ? '#fff8ad' : '#ff93a1', 2)
   c.restore()
 }
-function brushes(s, t) {
+function brushes(s, t, scale = 0.75) {
   for (const side of [-1, 1]) {
     c.save()
     c.translate(s.x + 36 + side * 7, s.y + side * 15 + 10 * Math.sin(t * 32))
-    c.scale(0.75, 0.75)
+    c.scale(scale, scale)
     c.rotate(-side * 0.34)
     line(0, 0, 0, side * 95, '#132435', 7)
     line(-1, 0, -1, side * 95, '#a9c2d1', 2)
@@ -195,16 +196,17 @@ export function sheet(g) {
       })
   }
   if (g.ribbon) {
-    // Highlight the lower edge of the brush swath alongside the unswept dots.
+    // Trace the actual delivery with a cool wet edge and a specular centre.
     c.save()
-    c.shadowColor = '#235e87ad'
-    c.shadowBlur = 6
-    c.shadowOffsetY = 3
+    c.lineCap = 'round'
+    c.lineJoin = 'round'
     c.beginPath()
-    for (const [x, y] of g.ribbon) c.lineTo(x, y + 10)
-    c.strokeStyle = '#f8fdffed'
-    c.lineWidth = 13
-    c.stroke()
+    for (const [x, y] of g.ribbon) c.lineTo(x, y)
+    for (const [width, color] of [[22, '#1e688955'], [17, '#9ee1f5'], [10, '#f8fdff']]) {
+      c.lineWidth = width
+      c.strokeStyle = color
+      c.stroke()
+    }
     c.restore()
   }
   const aiming = ['aim', 'weight'].includes(g.phase)
@@ -218,12 +220,15 @@ export function sheet(g) {
     box(x - 18, g.y - 6, 36, 12, '#c5253a', 4)
   }
   if (aiming || g.phase === 'run') {
-    let previous = -Infinity
+    let prevX = -Infinity, prevY = 0
     for (const [x, y] of preview) {
-      if (x - previous < 13) continue
-      previous = x
-      c.globalAlpha = aiming ? Math.max(0.16, 0.75 - x / 1900) : g.ribbon ? 0.54 : 0.82
-      circle(x, y, g.ribbon ? 2 : 3, '#163953')
+      // Space dots along the bend so the end of the curl stays visible.
+      if (g.ribbon ? Math.hypot(x - prevX, y - prevY) < 14 : x - prevX < 13) continue
+      prevX = x
+      prevY = y
+      c.globalAlpha = aiming ? Math.max(0.16, 0.75 - x / 1900) : 0.82
+      if (g.ribbon) circle(x, y, 4.7, '#f8fdff')
+      circle(x, y, g.ribbon ? 3.4 : 3, '#163953')
     }
     c.globalAlpha = 1
   }
@@ -252,7 +257,7 @@ export function sheet(g) {
   }
   for (const s of g.stones) stone(s)
   if (g.phase === 'run' && g.stones.includes(g.live)) {
-    if (g.sweeping) brushes(g.live, g.time)
+    if (g.sweeping) brushes(g.live, g.time, g.ribbon ? 0.87 : 0.75)
   }
   if (g.measure) {
     const { last, other, gap } = g.measure

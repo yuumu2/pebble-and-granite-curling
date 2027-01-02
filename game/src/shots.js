@@ -55,8 +55,8 @@ function takeout(g) {
   g.stones.push(g.live)
   g.preview = []
   g.impact = g.stones[0]
-  g.cam = 1240
-  g.zoom = 1.48
+  g.cam = 1350
+  g.zoom = 1.68
   for (let i = 0; i < 303; i++) {
     const sweep = i >= 125 && !g.live.hit
     step(g.stones, dt, sweep ? g.live : null)
@@ -69,29 +69,30 @@ export function stage(g, name) {
   hang(g, { team: 0, points: 2 })
   hang(g, { team: 1, points: 2 })
   if (name === 'play') {
-    g.cam = 1000
-    g.zoom = 1.2
+    g.cam = 1010
+    g.zoom = 1.25
     g.end = 3
     g.count = 5
     g.phase = 'run'
     settle(g, [
-      [1, 1280, 0],
-      [0, T + 52, -48],
-      [1, T - 64, 36],
+      [1, 1280, -20],
+      [0, T + 52, -65],
+      [1, T - 36, 25],
       [0, T + 117, 47],
       [1, T - 162, -112],
     ])
     g.shot = {
       id: 5,
       team: 0,
-      depth: 1705,
+      depth: 1555,
       turn: -1,
-      angle: 0.069,
-      call: 'TOP 4',
+      angle: 0.066,
+      call: 'TOP 12',
     }
     g.preview = path(g.shot)
     g.ribbon = []
-    g.live = replay(g.shot, 337, 130, true, g.ribbon)
+    // Start sweeping early enough for the unswept draw to break before the rings.
+    g.live = replay(g.shot, 406, 45, true, g.ribbon)
     g.stones.push(g.live)
     g.sweeping = true
   } else {

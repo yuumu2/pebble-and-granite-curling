@@ -27,13 +27,13 @@ function board(g) {
     }
     const x = j ? 969 : 16,
       ink = j ? navy : 'white'
-    box(x, 9, 295, 98, navy, 9)
-    box(x + 3, 12, 289, 63, teams[j], 7)
+    box(x - 4, 6, 303, 104, navy, 9)
+    box(x - 1, 9, 297, 67, teams[j], 7)
     label(
       (j ? 'YEL ' : 'RED ') + g.scores[j],
-      x + 15,
-      45,
-      43,
+      x + 8,
+      44,
+      g.scores[j] >= 10 ? 41 : 49,
       ink,
       'Arial',
       'left',
@@ -52,10 +52,13 @@ function board(g) {
     }
     label('STONES', x + 233, 92, 14, '#afc2d0')
   }
-  box(805, 10, 150, 96, navy, 14)
-  label(g.end === 5 ? 'EXTRA' : 'END', 880, 31, 19, gold)
-  label(g.end === 5 ? '5' : g.end + '/4', 880, g.count < 2 ? 62 : 69, 38, cream)
-  if (g.count < 2) {
+  box(801, 5, 158, 106, navy, 14)
+  const protectedGuards = g.count < 2
+  label(g.end === 5 ? 'EXTRA' : 'END', 880, protectedGuards ? 24 : 28,
+    24, gold, 'Arial', 'center', 900)
+  label(g.end === 5 ? '5' : g.end + '/4', 880, protectedGuards ? 59 : 73,
+    protectedGuards ? 43 : 50, cream, 'Arial', 'center', 900)
+  if (protectedGuards) {
     box(846, 82, 68, 21, gold, 10)
     label('FGZ', 880, 93, 16, navy)
   }
